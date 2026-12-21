@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08111f">
+  <link rel="icon" href="data:,">
+  <title>PetDetect · Object Detection</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/vendor/ort.wasm.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script defer src="/detector.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<div id="appShell" class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-badge">PD</div>
+      <div class="brand-text"><h1>PetDetect</h1><span>Dog · Cat · Bird</span></div>
+    </div>
+
+    <nav>
+      <div class="nav-group">
+        <p class="nav-label">Workspace</p>
+        <button class="nav-item active" data-view="dashboard" type="button">Dashboard</button>
+        <button class="nav-item" data-view="detect" type="button">Detection Studio</button>
+        <button class="nav-item" data-view="history" type="button">History &amp; Reports</button>
+        <button class="nav-item" data-view="analytics" type="button">Detection Analytics</button>
+        <button class="nav-item" data-view="feedback" type="button">Feedback</button>
+      </div>
+      <div class="nav-group" style="margin-top:18px">
+        <p class="nav-label">Models</p>
+        <button class="nav-item" data-view="performance" type="button">Model Performance</button>
+        <button class="nav-item" data-view="models" type="button">Model Information</button>
+      </div>
+      <div class="nav-group" style="margin-top:18px">
+        <p class="nav-label">Administration</p>
+        <button class="nav-item" data-view="users" type="button">User Management</button>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <p class="user-name" id="userName">…</p>
+        <p class="user-meta" id="userEmail"></p>
+        <div class="row">
+          <span class="role-pill" id="userRole">USER</span>
+          <button id="logoutBtn" class="btn-secondary btn-small" type="button">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <header class="topbar">
+      <h2 id="pageTitle">Dashboard</h2>
+      <p id="pageSubtitle"></p>
+    </header>
+
+    <!-- Dashboard -->
+    <section id="view-dashboard" class="view active">
+      <div class="lab-kpi-grid">
+        <div class="kpi-card"><span class="lab-eyebrow">Telemetry</span><span class="kpi-label">Total detection runs</span><strong id="kpiTotal">0</strong></div>
+        <div class="kpi-card"><span class="lab-eyebrow">Objects</span><span class="kpi-label">Objects found</span><strong id="kpiObjects">0</strong></div>
+        <div class="kpi-card"><span class="lab-eyebrow">Mean score</span><span class="kpi-label">Average confidence</span><strong id="kpiConf">–</strong></div>
+        <div class="kpi-card"><span class="lab-eyebrow">Speed</span><span class="kpi-label">Avg inference time</span><strong id="kpiMs">–</strong></div>
+      </div>
+      <div class="model-cards" id="dashModels"></div>
+      <div class="panel">
+        <h3>System overview</h3>
+        <dl class="spec-list" style="grid-template-columns:170px 1fr">
+          <dt>Inference</dt><dd>In your browser with ONNX Runtime Web (WASM); photos never leave the device</dd>
+          <dt>Models</dt><dd>Three YOLO11n detectors: dog, cat and bird species</dd>
+          <dt>Backend</dt><dd>Vercel serverless function (<code>/api</code>) with signed session cookies</dd>
+          <dt>Database</dt><dd>Supabase PostgreSQL: accounts, detection records, feedback</dd>
+        </dl>
+      </div>
+      <div class="panel">
+        <div class="panel-header"><div><span class="lab-eyebrow">Stored records</span><h3>Recent activity</h3></div>
+          <button id="refreshDashBtn" class="btn-secondary btn-small" type="button">Refresh</button></div>
+        <div class="table-wrap"><table class="lab-table"><thead><tr><th>Time</th><th>Model</th><th>Objects</th><th>Classes</th><th>Top score</th><th>Source</th></tr></thead>
+          <tbody id="dashRecent"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- Detection studio -->
+    <section id="view-detect" class="view">
+      <div class="panel controls-panel">
+        <div class="studio-top-row">
+          <div class="field-group"><label for="modelSelect">Active model</label><select id="modelSelect"></select></div>
+          <div class="field-group slider-group">
+            <label for="threshold">Confidence threshold: <span id="thresholdValue">45%</span></label>
+            <input type="range" id="threshold" min="1" max="99" value="45">
+          </div>
+        </div>
+        <p class="threshold-note">Moving the slider re-filters the boxes already found, without running the model again.</p>
+        <div class="tabs" style="margin:0">
+          <button class="tab active" id="tab-photos" type="button">Photos (single or batch)</button>
+          <button class="tab" id="tab-camera" type="button">Live camera</button>
+        </div>
+      </div>
+
+      <div id="pane-photos">
+        <div class="panel controls-panel">
+          <div class="upload-row">
+            <input type="file" id="imageUpload" accept="image/jpeg,image/png,image/webp" multiple>
+          </div>
+          <p class="drop-hint">JPG, PNG or WebP, up to 10 MB each. Select several files to process a batch.</p>
+          <div class="studio-action-group" style="height:auto;flex-wrap:wrap">
+            <button id="detectBtn" class="btn-primary" type="button" disabled>Run detection</button>
+            <button id="clearBtn" class="btn-secondary" type="button" disabled>Clear</button>
+            <label class="inline-check"><input type="checkbox" id="autoSave" checked> Save each run to history</label>
+          </div>
+          <div id="uploadErrors"></div>
+          <p id="status" class="status-text" role="status" aria-live="polite">Loading models…</p>
+        </div>
+        <div id="resultsGrid" class="results-grid"></div>
+      </div>
+
+      <div id="pane-camera" hidden>
+        <div class="panel controls-panel">
+          <div class="studio-action-group" style="height:auto;flex-wrap:wrap">
+            <button id="camBtn" class="btn-primary" type="button">Start camera</button>
+            <button id="snapBtn" class="btn-secondary" type="button" disabled>Save snapshot to history</button>
+          </div>
+          <div id="camError"></div>
+          <div class="camera-stage">
+            <div id="camIdle" class="camera-idle">Camera is off. Press <strong>Start camera</strong> and allow access when asked.</div>
+            <video id="camVideo" autoplay playsinline muted hidden></video>
+            <canvas id="camOverlay" hidden></canvas>
+          </div>
+          <div class="live-stats" id="liveStats"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- History -->
+    <section id="view-history" class="view">
+      <div class="panel">
+        <div class="filters">
+          <div class="field-group"><label for="hQ">Search</label><input id="hQ" type="search" placeholder="Image, class, record id"></div>
+          <div class="field-group"><label for="hModel">Model</label><select id="hModel"></select></div>
+          <div class="field-group"><label for="hClass">Class</label><select id="hClass"></select></div>
+          <div class="field-group"><label for="hFrom">From</label><input id="hFrom" type="date"></div>
+          <div class="field-group"><label for="hTo">To</label><input id="hTo" type="date"></div>
+          <div class="field-group" data-admin-only hidden><label for="hScope">Records of</label>
+            <select id="hScope"><option value="mine">My records</option><option value="all">All users</option></select></div>
+          <button id="hApply" class="btn-primary btn-small" type="button">Apply</button>
+          <button id="hReset" class="btn-secondary btn-small" type="button">Reset</button>
+          <a id="hCsv" class="btn-secondary btn-small" href="/api/reports/detections.csv" download>Export CSV</a>
+        </div>
+        <p class="small" id="hSummary"></p>
+        <div class="table-wrap"><table><thead><tr><th>Time</th><th data-col="user" hidden>User</th><th>Model</th><th>Source</th><th>Image</th><th>Objects</th><th>Classes</th><th>Top score</th><th>Inference</th><th></th></tr></thead>
+          <tbody id="historyBody"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- Analytics -->
+    <section id="view-analytics" class="view">
+      <div class="panel">
+        <div class="filters">
+          <div class="field-group"><label for="aDays">Period</label>
+            <select id="aDays"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="">All time</option></select></div>
+          <div class="field-group"><label for="aClass">Class</label><select id="aClass"></select></div>
+          <div class="field-group" data-admin-only hidden><label for="aScope">Records of</label>
+            <select id="aScope"><option value="mine">My records</option><option value="all">All users</option></select></div>
+          <button id="aApply" class="btn-primary btn-small" type="button">Update</button>
+        </div>
+        <p class="recon" id="aRecon"></p>
+      </div>
+      <div class="charts-grid three">
+        <div class="panel"><h3>Objects detected by class</h3><div class="chart-box"><canvas id="classChart"></canvas></div></div>
+        <div class="panel"><h3>Detection runs per day</h3><div class="chart-box"><canvas id="dayChart"></canvas></div></div>
+        <div class="panel"><h3>Source distribution</h3><div class="chart-box"><canvas id="sourceChart"></canvas></div></div>
+        <div class="panel"><h3>Top confidence, latest 20 runs</h3><div class="chart-box"><canvas id="confChart"></canvas></div></div>
+      </div>
+      <div class="panel"><h3>Underlying records</h3>
+        <div class="table-wrap"><table><thead><tr><th>Time</th><th>Model</th><th>Image</th><th>Objects</th></tr></thead><tbody id="aRecords"></tbody></table></div></div>
+    </section>
+
+    <!-- Feedback -->
+    <section id="view-feedback" class="view">
+      <div class="panel">
+        <div class="panel-header"><h3>Incorrect-detection reports</h3>
+          <div class="filters" style="margin:0">
+            <div class="field-group" data-admin-only hidden><select id="fScope"><option value="mine">My feedback</option><option value="all">All users</option></select></div>
+            <button id="fRefresh" class="btn-secondary btn-small" type="button">Refresh</button></div></div>
+        <p class="small">Report a problem from a result card or from a history record. Each report points to the saved detection it describes.</p>
+        <div class="table-wrap"><table><thead><tr><th>Time</th><th data-col="fuser" hidden>User</th><th>Type</th><th>Comment</th><th>Detection</th><th></th></tr></thead>
+          <tbody id="feedbackBody"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- Model performance -->
+    <section id="view-performance" class="view">
+      <div class="panel"><h3>Evaluation on the held-out test set</h3>
+        <p class="small">Values come from <code>models.json</code> (copied from each model's test-set evaluation).</p>
+        <div class="table-wrap"><table><thead><tr><th>Model</th><th>Precision</th><th>Recall</th><th>F1</th><th>mAP@0.50</th><th>mAP@0.50-0.95</th><th>Test split</th></tr></thead><tbody id="perfMetrics"></tbody></table></div></div>
+      <div class="panel"><h3>Runtime settings and measured speed</h3>
+        <div class="table-wrap"><table><thead><tr><th>Model</th><th>Classes</th><th>Input size</th><th>Confidence threshold</th><th>IoU (NMS)</th><th>Runtime</th><th>Avg inference (saved runs)</th></tr></thead><tbody id="perfRuntime"></tbody></table></div>
+        <p class="small" style="margin-top:10px">Inference time = image preprocessing + the ONNX forward pass, measured in the browser with <code>performance.now()</code>. It does not include image loading, box decoding, drawing or network time.</p></div>
+    </section>
+
+    <!-- Model information -->
+    <section id="view-models" class="view"><div class="models-grid" id="modelInfo"></div></section>
+
+    <!-- Users -->
+    <section id="view-users" class="view">
+      <div id="usersDenied" class="alert error" hidden></div>
+      <div id="usersAdmin" hidden>
+        <div class="panel"><h3>Create account</h3>
+          <form id="newUserForm" class="form-row" novalidate>
+            <div><label class="small" for="nuName">Name</label><input id="nuName" type="text" required></div>
+            <div><label class="small" for="nuEmail">Email</label><input id="nuEmail" type="email" required></div>
+            <div><label class="small" for="nuPass">Password</label><input id="nuPass" type="password" required minlength="8"></div>
+            <div><label class="small" for="nuRole">Role</label><select id="nuRole"><option value="user">user</option><option value="admin">admin</option></select></div>
+            <button class="btn-primary btn-small" type="submit">Create</button>
+          </form></div>
+        <div class="panel"><h3>Accounts</h3>
+          <div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Created</th><th></th></tr></thead><tbody id="usersBody"></tbody></table></div></div>
+      </div>
+      <div id="usersProbe" class="panel" hidden>
+        <p class="small">Account management is reserved for administrators. The server checks your role on every request.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="recordDialog"><div id="recordBody"></div></dialog>
+<dialog id="feedbackDialog">
+  <h3>Report an incorrect detection</h3>
+  <p class="small" id="fbTarget"></p>
+  <form id="fbForm" class="form-grid" method="dialog" novalidate>
+    <div><label for="fbType">What went wrong?</label>
+      <select id="fbType"><option value="incorrect_label">Incorrect label</option><option value="false_detection">False detection (nothing there)</option><option value="missed_object">Missed object</option></select></div>
+    <div><label for="fbComment">Comment (optional)</label><textarea id="fbComment" rows="3" maxlength="500"></textarea></div>
+    <div class="dialog-actions"><button type="button" class="btn-secondary" id="fbCancel">Cancel</button><button type="submit" class="btn-primary">Send feedback</button></div>
+  </form>
+</dialog>
+<div id="toast" hidden></div>
+</body>
+</html>
