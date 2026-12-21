@@ -1,0 +1,8 @@
+{
+  "name": "petdetect",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Three-model (dog, cat, bird) object detection website with authentication, history, analytics and feedback.",
+  "scripts": { "start": "node local.cjs", "test": "node test/api.test.cjs" },
+  "engines": { "node": ">=20" }
+}
